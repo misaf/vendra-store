@@ -298,6 +298,10 @@ php artisan vendra-store:lifecycle {start|stop|restart|status|logs} {slug}
 
 `vendra-store:reconcile` is cheap and safe to repeat: it corrects with the
 narrowest verb that works, so a converged estate comes through a pass untouched.
+It compares the container's `STOREFRONT_CONFIG_BASE64` environment value with
+the saved deployment configuration. Configuration, image, and domain drift
+trigger replacement before a stopped container is started; unchanged containers
+are simply started. Reading logs also requires the platform ownership label.
 Reach for `vendra-store:redeploy` only for a change convergence cannot see — an
 image republished under the same reference, or an edge label that only a fresh
 container will carry. `vendra-store:lifecycle` records intent, so a storefront
@@ -312,6 +316,15 @@ probe the runtime. `Jobs\RecordStorefrontRuntimeHealthJob` runs on the
 the storefront network as a `Support\StorefrontRuntimeHealthReport`. Read the
 latest one with `Support\StorefrontRuntimeHealth::latest()`; a report older
 than five minutes is stale, meaning the worker or the scheduler stopped.
+
+Per-storefront observation and logs use `Support\StorefrontRuntimeSnapshots::latest()`.
+Missing results queue `RecordStorefrontRuntimeSnapshotJob` on `storefronts`; only
+the worker calls the provisioner through `RecordStorefrontRuntimeSnapshotAction`.
+Requests are throttled, and observation and log results expire after 30 seconds.
+Snapshots use the central shared cache as plain arrays, keyed by deployment and
+requested storefront configuration. Errors remain distinct from an absent
+container. Use an asynchronous database, Redis, SQS, or Beanstalkd queue connection;
+these reads never fall back to running synchronously in the web process.
 
 `Support\StoreStatusCounts::for(?Builder $stores)` counts stores per
 `StoreStatus` in one grouped query, using the same rule as `Store::status()`.
